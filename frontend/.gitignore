@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.vite/
+.idea/
+*.local
+*.err
+
+# OS
+.DS_Store
+*.log
+
+# unplugin-auto-import / unplugin-vue-components 生成的声明文件
+auto-imports.d.ts
+components.d.ts

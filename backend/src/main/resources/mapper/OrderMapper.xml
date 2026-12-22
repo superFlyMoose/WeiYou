@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.weiyou.mall.module.order.mapper.OrderMapper">
+    <sql id="Base_Column_List">
+        order_id, order_no, user_id, total_price, pay_status, order_status, pay_type,
+        user_name, user_phone, address, extra_info, create_time, update_time
+    </sql>
+
+    <!-- insert / selectById 由 BaseMapper 提供（自增主键由全局 id-type: auto 回填），无需自定义 -->
+
+    <select id="selectByOrderNo" resultType="Order">
+        select <include refid="Base_Column_List"/>
+        from weiyou_order where order_no = #{orderNo} and is_deleted = 0
+    </select>
+
+    <select id="selectByUser" resultType="Order">
+        select <include refid="Base_Column_List"/>
+        from weiyou_order where user_id = #{userId} and is_deleted = 0
+        <if test="orderStatus != null"> and order_status = #{orderStatus} </if>
+        order by create_time desc
+    </select>
+
+    <select id="selectAllForAdmin" resultType="Order">
+        select <include refid="Base_Column_List"/>
+        from weiyou_order
+        <where>
+            <if test="orderStatus != null"> and order_status = #{orderStatus} </if>
+            and is_deleted = 0
+        </where>
+        order by create_time desc
+    </select>
+
+    <update id="updateStatus">
+        update weiyou_order set order_status = #{orderStatus}, update_time = now() where order_no = #{orderNo}
+    </update>
+
+    <!-- 原子状态流转（CAS）：仅当当前状态等于 fromStatus 才更新，并发下只有一个请求返回 1 -->
+    <update id="updateStatusCas">
+        update weiyou_order
+        set order_status = #{toStatus},
+            pay_status = #{payStatus},
+            update_time = now()
+        where order_no = #{orderNo}
+          and order_status = #{fromStatus}
+    </update>
+
+    <select id="selectExpiredUnpaid" resultType="Order">
+        select <include refid="Base_Column_List"/>
+        from weiyou_order
+        where order_status = 0
+          and is_deleted = 0
+          and create_time &lt; date_sub(now(), interval #{minutes} minute)
+        limit 200
+    </select>
+</mapper>

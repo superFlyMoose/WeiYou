@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.weiyou.mall.module.goods.mapper.GoodsCategoryMapper">
+    <sql id="Base_Column_List">
+        category_id, category_level, parent_id, category_name, category_rank, create_time, update_time
+    </sql>
+
+    <select id="selectByParentId" resultType="GoodsCategory">
+        select <include refid="Base_Column_List"/>
+        from weiyou_goods_category
+        where parent_id = #{parentId}
+        order by category_rank asc, category_id asc
+    </select>
+
+    <select id="selectAll" resultType="GoodsCategory">
+        select <include refid="Base_Column_List"/>
+        from weiyou_goods_category
+        order by category_level asc, category_rank asc
+    </select>
+</mapper>

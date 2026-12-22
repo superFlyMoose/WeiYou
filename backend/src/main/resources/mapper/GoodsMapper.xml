@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.weiyou.mall.module.goods.mapper.GoodsMapper">
+    <sql id="Base_Column_List">
+        goods_id, goods_name, goods_intro, goods_category_id, goods_cover_img, goods_carousel,
+        goods_detail_content, original_price, selling_price, stock_num, tag, goods_sales, goods_status, create_time
+    </sql>
+
+    <select id="selectByCategoryId" resultType="Goods">
+        select <include refid="Base_Column_List"/>
+        from weiyou_goods
+        where goods_status = 1
+          and is_deleted = 0
+        <if test="categoryId != null">
+            and goods_category_id = #{categoryId}
+        </if>
+        order by goods_sales desc, create_time desc
+        limit #{offset}, #{limit}
+    </select>
+
+    <select id="countByCategoryId" resultType="int">
+        select count(*) from weiyou_goods where goods_status = 1
+        <if test="categoryId != null">
+            and goods_category_id = #{categoryId}
+        </if>
+    </select>
+
+    <!-- 与 ES 实现对齐：关键词命中分类名时召回该分类【及其全部子孙分类】下的商品。
+         商品只挂叶子分类（如「手机」21），不递归展开会导致搜父分类名「数码」零结果。
+         MySQL 8 递归 CTE：种子=名称命中的分类，迭代=parent_id 指向上一层结果的子分类。 -->
+    <select id="search" resultType="Goods">
+        with recursive cat_tree as (
+            select category_id
+            from weiyou_goods_category
+            where category_name like concat('%', #{keyword}, '%')
+            union all
+            select c.category_id
+            from weiyou_goods_category c
+            inner join cat_tree t on c.parent_id = t.category_id
+        )
+        select <include refid="Base_Column_List"/>
+        from weiyou_goods
+        where goods_status = 1
+          and is_deleted = 0
+          and (
+                goods_name like concat('%', #{keyword}, '%')
+                or goods_intro like concat('%', #{keyword}, '%')
+                or goods_category_id in (select category_id from cat_tree)
+          )
+        order by goods_sales desc
+    </select>
+
+    <select id="selectAllOnSale" resultType="Goods">
+        select <include refid="Base_Column_List"/>
+        from weiyou_goods
+        where goods_status = 1
+          and is_deleted = 0
+        order by goods_sales desc
+    </select>
+
+    <select id="selectOnSale" resultType="Goods">
+        select <include refid="Base_Column_List"/>
+        from weiyou_goods
+        where goods_status = 1
+          and is_deleted = 0
+        order by goods_sales desc
+        limit #{limit}
+    </select>
+
+    <select id="selectAllForAdmin" resultType="Goods">
+        select <include refid="Base_Column_List"/>
+        from weiyou_goods where is_deleted = 0 order by create_time desc
+    </select>
+
+    <update id="updateStatus">
+        update weiyou_goods set goods_status = #{goodsStatus} where goods_id = #{goodsId}
+    </update>
+
+    <update id="decrementStock">
+        update weiyou_goods set stock_num = stock_num - #{count}
+        where goods_id = #{goodsId} and stock_num >= #{count}
+    </update>
+
+    <update id="incrementStock">
+        update weiyou_goods set stock_num = stock_num + #{count}
+        where goods_id = #{goodsId}
+    </update>
+
+    <update id="incrementSales">
+        update weiyou_goods set goods_sales = goods_sales + #{count} where goods_id = #{goodsId}
+    </update>
+</mapper>

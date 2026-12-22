@@ -1,0 +1,97 @@
+/* ============================================================
+   B 端后台通用样式
+   C 端是移动端 Vant 页面，B 端是桌面端 Element Plus 后台，
+   这里统一后台的页面骨架（页头 / 面板 / 分页），避免每个页面
+   各写一套导致风格不一致。类名均为后台语义前缀，不会污染 C 端。
+   ============================================================ */
+
+/* Element Plus 主色对齐品牌色（深祖母绿），B/C 端视觉同源 */
+:root {
+  --el-color-primary: #0F7A5C;
+  --el-color-primary-light-3: #57A28D;
+  --el-color-primary-light-5: #8BBDAD;
+  --el-color-primary-light-7: #B7D7CE;
+  --el-color-primary-light-8: #CFE4DE;
+  --el-color-primary-light-9: #E7F2EF;
+  --el-color-primary-dark-2: #0C624A;
+}
+
+/* 页面外壳：统一留白 */
+.admin-page {
+  padding: 4px 2px 20px;
+}
+
+/* ---------- 页头：左「标题 + 描述」，右「操作按钮」 ---------- */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.page-head .ph-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+/* 标题前的品牌色竖条 */
+.page-head .ph-title::before {
+  content: "";
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--brand-gradient);
+}
+.page-head .ph-desc {
+  margin: 6px 0 0 14px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.page-head .ph-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- 内容面板：白底圆角轻阴影 ---------- */
+.panel {
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: 0 2px 10px rgba(21, 62, 48, 0.06);
+}
+.panel + .panel {
+  margin-top: 14px;
+}
+
+/* 面板内工具条（状态筛选、批量操作等） */
+.panel-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.panel-toolbar .tb-tip {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.panel-toolbar .tb-right {
+  margin-left: auto;
+}
+
+/* ---------- 分页器：统一右对齐 ---------- */
+.pager {
+  margin-top: 14px;
+  justify-content: flex-end;
+}
+
+/* 面板内空状态留白收紧一些 */
+.panel .el-empty {
+  padding: 20px 0;
+}

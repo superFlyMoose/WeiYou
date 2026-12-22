@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.weiyou.mall.module.order.mapper.SeckillOrderMapper">
+
+    <resultMap id="BaseResultMap" type="com.weiyou.mall.entity.SeckillOrder">
+        <id column="id" property="id"/>
+        <result column="order_no" property="orderNo"/>
+        <result column="user_id" property="userId"/>
+        <result column="activity_id" property="activityId"/>
+        <result column="goods_id" property="goodsId"/>
+        <result column="seckill_price" property="seckillPrice"/>
+        <result column="status" property="status"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, order_no, user_id, activity_id, goods_id, seckill_price, status, create_time
+    </sql>
+
+    <!-- insert 由 BaseMapper 提供（自增主键由全局 id-type: auto 回填），无需自定义 -->
+
+    <select id="selectByOrderNo" resultMap="BaseResultMap">
+        select <include refid="Base_Column_List"/>
+        from weiyou_seckill_order where order_no = #{orderNo}
+    </select>
+
+    <select id="selectByUserActivity" resultMap="BaseResultMap">
+        select <include refid="Base_Column_List"/>
+        from weiyou_seckill_order
+        where user_id = #{userId} and activity_id = #{activityId}
+        limit 1
+    </select>
+
+    <update id="updateStatus">
+        update weiyou_seckill_order set status = #{status}
+        where order_no = #{orderNo}
+    </update>
+
+    <!-- 原子状态流转（CAS）：仅当当前状态等于 fromStatus 才更新，并发下只有一个请求返回 1 -->
+    <update id="updateStatusCas">
+        update weiyou_seckill_order set status = #{toStatus}
+        where order_no = #{orderNo} and status = #{fromStatus}
+    </update>
+
+    <select id="selectExpiredUnpaid" resultMap="BaseResultMap">
+        select <include refid="Base_Column_List"/>
+        from weiyou_seckill_order
+        where status = 0 and create_time &lt;= date_sub(now(), interval #{timeoutMinutes} minute)
+    </select>
+
+</mapper>

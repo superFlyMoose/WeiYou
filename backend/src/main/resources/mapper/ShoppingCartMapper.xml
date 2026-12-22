@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.weiyou.mall.module.user.mapper.ShoppingCartMapper">
+    <select id="selectByUserGoods" resultType="ShoppingCart">
+        select cart_item_id, user_id, goods_id, goods_count, create_time
+        from weiyou_shopping_cart
+        where user_id = #{userId} and goods_id = #{goodsId}
+    </select>
+
+    <!-- insert / deleteById 由 BaseMapper 提供（自增主键由全局 id-type: auto 回填），无需自定义 -->
+
+    <update id="updateCount">
+        update weiyou_shopping_cart set goods_count = #{goodsCount} where cart_item_id = #{cartItemId}
+    </update>
+
+    <!-- deleteByIds 是自定义批量删除（按 userId + ids 限定，防越权），非 MP 的 deleteBatchIds，必须保留 -->
+
+    <delete id="deleteByIds">
+        delete from weiyou_shopping_cart
+        where user_id = #{userId} and cart_item_id in
+        <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+    </delete>
+
+    <select id="selectByUser" resultType="ShoppingCart">
+        select cart_item_id, user_id, goods_id, goods_count, create_time
+        from weiyou_shopping_cart
+        where user_id = #{userId}
+        order by create_time desc
+    </select>
+
+    <select id="selectCartVOList" resultType="com.weiyou.mall.vo.CartVO">
+        select c.cart_item_id,
+               c.goods_id,
+               g.goods_name,
+               g.goods_cover_img,
+               g.selling_price,
+               c.goods_count,
+               g.stock_num,
+               g.goods_status
+        from weiyou_shopping_cart c
+        left join weiyou_goods g on c.goods_id = g.goods_id
+        where c.user_id = #{userId}
+        order by c.create_time desc
+    </select>
+</mapper>

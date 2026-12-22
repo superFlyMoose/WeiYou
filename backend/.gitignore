@@ -1,0 +1,29 @@
+# Maven build output
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.factorypath
+.apt_generated/
+.settings/
+
+# Logs
+*.log
+backend.log
+backend.err
+
+# OS
+.DS_Store
+*.tmp
+
+# 讲解/教程类文档不进仓库（本地留存仅供个人参考，避免仓库臃肿）
+*讲解.md
+B端与C端隔离设计.md
+
+# 本地环境变量（含密钥，严禁提交）
+.env
+.env.local

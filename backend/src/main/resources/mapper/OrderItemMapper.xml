@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.weiyou.mall.module.order.mapper.OrderItemMapper">
+    <!-- 单条 insert 由 BaseMapper 提供（自增主键由全局 id-type: auto 回填），无需自定义 -->
+
+    <insert id="insertBatch" parameterType="map">
+        insert into weiyou_order_item (order_no, goods_id, goods_name, goods_cover_img, selling_price, goods_count)
+        values
+        <foreach collection="items" item="item" separator=",">
+            (#{item.orderNo}, #{item.goodsId}, #{item.goodsName}, #{item.goodsCoverImg}, #{item.sellingPrice}, #{item.goodsCount})
+        </foreach>
+    </insert>
+
+    <select id="selectByOrderNo" resultType="OrderItem">
+        select order_item_id, order_no, goods_id, goods_name, goods_cover_img, selling_price, goods_count
+        from weiyou_order_item where order_no = #{orderNo}
+    </select>
+</mapper>

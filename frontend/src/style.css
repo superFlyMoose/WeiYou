@@ -1,0 +1,161 @@
+:root {
+  /* ============================================================
+     唯优商城 设计令牌（Design Tokens）
+     视觉方向：Forest 家族 —— 深祖母绿品牌色 + 骨白暖中性色，
+     单一品牌强调色贯穿全站；价格/紧急为语义功能色（朱红），
+     二者分工明确、各司其职（品牌色负责品牌动作，红只管价格）。
+     ============================================================ */
+
+  /* ===== 品牌色（深祖母绿，饱和度克制） ===== */
+  --brand: #0F7A5C;
+  --brand-2: #3BA485;
+  --brand-red: #DE4B3B; /* 价格/紧急：语义功能色，全站唯一红 */
+  --brand-gradient: linear-gradient(135deg, #0F7A5C 0%, #2E9A7D 100%);
+  --brand-gradient-soft: linear-gradient(135deg, #57B894 0%, #0F7A5C 100%);
+
+  /* ===== 中性色（骨白暖灰，全站统一暖调，不混冷灰） ===== */
+  --bg: #F6F5F1;
+  --card: #FFFFFF;
+  --text: #1F221E;   /* off-black（非纯黑） */
+  --text-2: #7E837B; /* 鼠尾草灰 */
+  --line: #EBE9E2;
+
+  /* ===== 圆角锁（Shape Lock，全站统一规则） =====
+     卡片 16px / 小元素 12px / 筛选 chips·主按钮 全圆角(pill) / 图片内浮标 8-10px */
+  --radius: 16px;
+  --radius-sm: 12px;
+
+  /* ===== 阴影（与背景同调的绿色阴影，禁止纯黑投影） ===== */
+  --shadow: 0 10px 30px rgba(21, 62, 48, 0.08);
+  --shadow-sm: 0 4px 16px rgba(21, 62, 48, 0.06);
+
+  /* ===== Vant 主题覆盖（统一祖母绿） ===== */
+  --van-primary-color: #0F7A5C;
+  --van-danger-color: #DE4B3B;
+  --van-warning-color: #E8A23D;
+  --van-success-color: #2E9A7D;
+
+  --van-button-primary-background-color: #0F7A5C;
+  --van-button-primary-border-color: #0F7A5C;
+  --van-button-danger-background-color: #DE4B3B;
+  --van-button-danger-border-color: #DE4B3B;
+  --van-button-warning-background-color: #E8A23D;
+  --van-button-warning-border-color: #E8A23D;
+
+  --van-nav-bar-background-color: #FFFFFF;
+  --van-nav-bar-title-text-color: #1F221E;
+  --van-nav-bar-title-font-size: 17px;
+  --van-nav-bar-icon-color: #1F221E;
+
+  --van-tabbar-item-active-color: #0F7A5C;
+  --van-tabbar-height: 54px;
+  --van-tabbar-item-font-size: 11px;
+
+  --van-checkbox-checked-icon-color: #0F7A5C;
+
+  --van-submit-bar-price-color: #DE4B3B;
+  --van-submit-bar-price-font-size: 18px;
+  --van-submit-bar-button-background-color: #0F7A5C;
+
+  --van-tag-primary-background-color: #0F7A5C;
+  --van-cell-group-inset-border-radius: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica,
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+img {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 页面容器 */
+.page {
+  padding: 12px;
+}
+
+/* 通用卡片 */
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+/* 价格（语义红 + 表格数字等宽对齐，列表/详情价格不跳动） */
+.price {
+  color: var(--brand-red);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 区块标题（带品牌色竖条） */
+.ui-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 14px 10px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ui-section::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--brand-gradient);
+}
+.ui-section .more {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+/* 路由切换淡入 */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.fade-leave-to {
+  opacity: 0;
+}
+
+/* 通用按压反馈 */
+.tap {
+  transition: transform 0.12s ease;
+}
+.tap:active {
+  transform: scale(0.97);
+}

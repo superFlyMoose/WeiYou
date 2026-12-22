@@ -1,0 +1,189 @@
+# ============================================================
+# 配置外部化：账号、密码与 JWT 密钥必须从环境变量或 .env 注入，缺失时启动失败
+#   DB_USERNAME / DB_PASSWORD / REDIS_HOST / REDIS_PASSWORD
+#   JWT_SECRET / RABBITMQ_HOST / RABBITMQ_USERNAME / RABBITMQ_PASSWORD
+# 生产环境通过 docker-compose / K8s Secret 注入，密钥不写死在仓库
+# 参考示例见仓库根目录 .env.example（真实 .env 已被 .gitignore 忽略）
+# ============================================================
+
+server:
+  port: 28020
+  servlet:
+    context-path: /
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+  # 模块六：排除 Spring AI 自动配置——所有模型（Ollama/DeepSeek）与向量库均由 AiConfig 手动构建（按 provider 切换），
+  # 避免自动配置在启动时强制要求 spring.ai.openai.api-key（本地用 Ollama 免 key，DeepSeek 走 OpenAI 兼容协议手动接入）。
+  # 注意：只用 list 形式逐个排除，不能用通配；缺一个就会因缺 key 启动失败。
+  config:
+   import:
+     - optional:file:.env[.properties]
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.vectorstore.redis.autoconfigure.RedisVectorStoreAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioSpeechAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioTranscriptionAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiModerationAutoConfiguration
+  # Spring Security 过滤器链仅作用于 request/error 派发，排除 ASYNC。
+  # 原因：SSE 流式接口（/api/c/ai/guide/stream）返回 Flux，数据在异步线程派发，
+  # 而 SecurityContextHolder 是 ThreadLocal，异步线程拿不到登录身份，
+  # AuthorizationFilter 会抛 Access Denied；此时响应头已提交无法写 401，
+  # 表现为前端 EventSource 一直卡在"思考中"且后端报 response already committed。
+  security:
+    filter:
+      dispatcher-types: request,error
+  # 模块五：Elasticsearch（仅配置连接信息；真正的索引在 EsIndexInitializer 中按 analyzer 动态建）
+  # ES_URI 外部化：本地默认 localhost:9200；容器化时指向 compose 服务名。
+  # ES 不可用时按 app.search.fallback-to-db 降级到数据库 LIKE，搜索接口永远可用。
+  elasticsearch:
+    uris: ${ES_URI:http://localhost:9200}
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # DB_URL 外部化：本地默认连 localhost:3307（本机 Docker MySQL 8.4）；
+    # 容器化部署时通过环境变量指向 compose 服务名（如 mysql:3306），无需改代码。
+    url: ${DB_URL:jdbc:mysql://localhost:3307/weiyou_mall?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      # 修复：原先 port/database/timeout 缩进错位到 spring.data 层级（未被 Redis 配置识别），
+      # 恰因默认值与 Redis 默认端口同为 6379 才没暴露问题。此处归位并开放环境变量覆盖，
+      # 便于本机已有 Redis 占用 6379 时改用其他端口（如跑 Redis Stack 到 6380）。
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 800ms
+      connect-timeout: 800ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+
+  # RabbitMQ 连接配置（仅当 app.mq.enabled=true 时由 RabbitMQConfig 使用）
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5673}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: /
+    publisher-confirm-type: correlated
+
+mybatis-plus:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.weiyou.mall.entity
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      # 主键策略：全部表主键均为 MySQL 自增列（原 XML 用 useGeneratedKeys 回填）
+      # 必须显式指定 auto，否则 MP 默认 ASSIGN_ID（雪花算法）会主动塞 id，与自增列冲突
+      id-type: auto
+      # 逻辑删除：实体字段 isDeleted 映射到列 is_deleted，1=已删除 0=未删除
+      # 启用后 MP 的 selectById/selectList 自动追加 is_deleted=0，deleteById 自动软删除
+      logic-delete-field: isDeleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+jwt:
+  # 密钥须 ≥ 32 字节（HS256 需 256 位），必须通过 JWT_SECRET 注入。
+  secret: ${JWT_SECRET}
+  expire: 86400
+  # 模块四：双令牌
+  access-expire: 1800        # 访问令牌有效期（秒），30 分钟
+  refresh-expire: 604800     # 刷新令牌有效期（秒），7 天
+
+weiyou:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:28020}
+
+# ===== 模块二：消息队列开关 =====
+# enabled=true  -> 使用 RabbitMQ 加速订单创建/超时处理
+# enabled=false -> 关闭 MQ；DB 超时扫描调度仍始终运行作为最终兜底
+app:
+  mq:
+    enabled: true
+  # ===== 模块五：Elasticsearch 商品搜索 =====
+  # engine: es   -> 使用 Elasticsearch（需本机/远端 ES，安装 IK 后把 chinese-analyzer 改为 ik_max_word）
+  # engine: db   -> 强制走数据库 LIKE 兜底（无需任何中间件，开箱即跑）
+  # fallback-to-db: ES 不可用时是否自动降级到数据库（默认 true，保证搜索接口永远可用）
+  search:
+    engine: es
+    es-index: weiyou_goods
+    chinese-analyzer: ik_max_word   # 优先 IK 中文分词；节点未装 IK 插件时启动自动回退 standard
+    fallback-to-db: true
+  order:
+    # 支付超时时限（分钟）：超过该时间仍未支付的订单将被自动关闭
+    timeout-minutes: 30
+  # ===== 模块六：工程化增强（限流 / 幂等） =====
+  ratelimit:
+    # 全局限流开关：false 时所有 @RateLimit 直接放行（如压测）
+    enabled: true
+  idempotent:
+    # 幂等令牌有效期（秒）：客户端领取后在该时间内提交有效，过期需重新领取
+    token-ttl: 300
+  upload:
+    max-image-bytes: 10485760
+  redis:
+    circuit:
+      failure-threshold: 3
+      open-ms: 10000
+
+  # ===== 模块六：AI 基建 =====
+  # provider: ollama（本地，默认，免 key）/ deepseek（云端，填 DEEPSEEK_API_KEY 切换）
+  # 向量库索引/前缀、各模型名均可在 .env 用对应环境变量覆盖（见 .env.example）
+  ai:
+    provider: ${AI_PROVIDER:ollama}
+    ollama:
+      base-url: ${AI_OLLAMA_URL:http://localhost:11434}
+      chat-model: ${AI_OLLAMA_CHAT_MODEL:qwen2.5:7b}
+      embedding-model: ${AI_OLLAMA_EMB_MODEL:nomic-embed-text}
+    deepseek:
+      base-url: ${AI_DEEPSEEK_URL:https://api.deepseek.com}
+      api-key: ${DEEPSEEK_API_KEY:}
+      chat-model: ${AI_DEEPSEEK_CHAT_MODEL:deepseek-chat}
+    # embedding 提供方：ollama（默认，本地免 key）/ openai（任意 OpenAI 兼容云，需填 key）
+    embedding:
+      provider: ${AI_EMBED_PROVIDER:ollama}
+    # OpenAI 兼容 embedding 源（SiliconFlow / 智谱 / OpenAI 等），仅在 embedding.provider=openai 时生效
+    openai:
+      base-url: ${AI_OPENAI_URL:https://api.openai.com}
+      api-key: ${AI_OPENAI_API_KEY:}
+      embedding-model: ${AI_OPENAI_EMB_MODEL:text-embedding-3-small}
+    redis:
+      index: ${AI_REDIS_INDEX:weiyou_ai_vec}
+      prefix: ${AI_REDIS_PREFIX:weiyou:ai:vec:}
+
+# ===== 接口文档（springdoc / OpenAPI3） =====
+# 开发默认开启，启动后访问 http://localhost:28020/swagger-ui.html
+# ⚠️ 生产环境务必设 API_DOCS_ENABLED=false：接口文档会暴露全部接口结构，属内部资产，不应对外。
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}
+
+# ===== 模块五：多级缓存 L1（Caffeine 本地缓存） =====
+# 与 Redis（L2）组成 L1 + L2 多级缓存。L1 统一写入后过期时间，不逐 key 设 TTL。
+# 生产可调大 ttl-seconds / max-size；多实例下 L1 各自独立，靠写操作同步失效保证一致。
+cache:
+  l1:
+    ttl-seconds: 120
+    max-size: 2000
+
+# ===== 模块三：秒杀系统配置 =====
+# enabled          -> 总开关（演示用，保持 true；代码内部仍对 Redis/MQ 不可用做了降级）
+# rate-limit-per-second -> 单活动每秒最大请求数（固定窗口限流防刷）
+# stock-release-on-timeout -> 超时未支付的秒杀订单是否回补 Redis 库存，让他人可继续抢
+seckill:
+  enabled: true
+  rate-limit-per-second: 200
+  stock-release-on-timeout: true

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.weiyou.mall.module.infra.mapper.RbacMapper">
+
+    <select id="selectRoleKeysByAdmin" resultType="java.lang.String">
+        SELECT r.role_key
+        FROM weiyou_admin_user_role aur
+        JOIN weiyou_role r ON r.role_id = aur.role_id
+        WHERE aur.admin_user_id = #{adminUserId}
+    </select>
+
+    <select id="selectPermKeysByAdmin" resultType="java.lang.String">
+        SELECT DISTINCT p.permission_key
+        FROM weiyou_admin_user_role aur
+        JOIN weiyou_role_permission rp ON rp.role_id = aur.role_id
+        JOIN weiyou_permission p ON p.permission_id = rp.permission_id
+        WHERE aur.admin_user_id = #{adminUserId}
+    </select>
+
+</mapper>

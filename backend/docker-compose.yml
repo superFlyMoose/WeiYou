@@ -1,0 +1,194 @@
+# ============================================================
+# weiyou-mall 后端部署编排（全栈一键）
+#
+# 【说明】本文件覆盖开发期之外的完整部署：中间件 + 后端 + 前端 全部由 Docker 编排。
+# 应用零代码改动 —— 所有连接信息都由 application.yml 的环境变量占位符注入。
+#
+# 【启动命令】
+#   最小（不含 MQ）：         docker compose up -d
+#   含 RabbitMQ（按需）：      docker compose --profile mq up -d
+#   完整停止（保留数据卷）：   docker compose down
+#
+# 【自动初始化】（仅全新数据卷首次执行）
+#   MySQL 官方镜像会在首次启动时自动执行挂载到 /docker-entrypoint-initdb.d/ 的 SQL：
+#     01-schema.sql      建全部表 + RBAC 种子 + 敏感词种子
+#     03-init-admin.sql  创建 B 端超级管理员 admin / 123456（登录时自动升级为 BCrypt）
+#   商品/分类等演示数据在 data.sql（本地保护文件，不随仓库发布），需自行灌入（见下方说明）。
+#
+# 【重要】redis-stack 同时承担「普通 Redis 缓存」与「AI 向量库」两个角色，
+# 因此不需要再单独跑一个 redis —— RediSearch + vector 模块已内置在镜像里。
+# ============================================================
+
+services:
+
+  # ---------- MySQL ----------
+  mysql:
+    image: mysql:8.0
+    container_name: weiyou-mysql
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-Root1234}
+      MYSQL_DATABASE: weiyou_mall
+      TZ: Asia/Shanghai
+    command:
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --default-time-zone=+08:00
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 全新数据卷首次启动自动执行（建表 + 初始化管理员），按文件名顺序 01 → 03
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./sql/03_init_admin.sql:/docker-entrypoint-initdb.d/03-init-admin.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_PASSWORD:-Root1234}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ---------- Redis Stack（缓存 + AI 向量库，二合一） ----------
+  redis-stack:
+    image: redis/redis-stack:latest
+    container_name: weiyou-redis-stack
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "6379:6379"
+      - "8001:8001"
+    volumes:
+      - redis-stack-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ---------- Elasticsearch（常驻，商品搜索走中文分词） ----------
+  # 使用内置 IK 分词插件的自定义镜像（docker/elasticsearch/Dockerfile），
+  # 首次执行 docker compose build elasticsearch 构建；重建容器后 IK 依然保留。
+  elasticsearch:
+    build:
+      context: .
+      dockerfile: docker/elasticsearch/Dockerfile
+    image: weiyou-mall-elasticsearch:8.15.3-ik
+    container_name: weiyou-es
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -qE 'green|yellow'"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  # ---------- RabbitMQ（可选，按需 --profile mq 启动） ----------
+  # 默认 app.mq.enabled=false，秒杀/订单用调度器兜底；需要真 MQ 再加 --profile mq
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: weiyou-rabbitmq
+    restart: unless-stopped
+    profiles: ["mq"]
+    mem_limit: 512m
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+  # ---------- 后端应用 ----------
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: weiyou-mall-backend:latest
+    container_name: weiyou-backend
+    restart: unless-stopped
+    mem_limit: 1.5g
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis-stack:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "28020:28020"
+    environment:
+      # 容器内用服务名交互（零代码改动的关键：这些变量覆盖了 application.yml 的 localhost 默认值）
+      DB_URL: jdbc:mysql://mysql:3306/weiyou_mall?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD:-Root1234}
+
+      REDIS_HOST: redis-stack
+      REDIS_PASSWORD: ""
+
+      ES_URI: http://elasticsearch:9200
+      # RabbitMQ 用 --profile mq 启动；容器间通信走内部端口 5672（5673 只是宿主机映射端口）
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-use-a-strong-random-secret}
+
+      # ===== AI 配置 =====
+      # ollama=本地模型；deepseek=云端，填 DEEPSEEK_API_KEY 并改 AI_PROVIDER=deepseek 即可
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      # Ollama 运行在宿主机上，容器内访问宿主机必须用 host.docker.internal（不能写 localhost！）
+      AI_OLLAMA_URL: ${AI_OLLAMA_URL:-http://host.docker.internal:11434}
+      AI_OLLAMA_CHAT_MODEL: ${AI_OLLAMA_CHAT_MODEL:-qwen2.5:7b}
+      AI_OLLAMA_EMB_MODEL: ${AI_OLLAMA_EMB_MODEL:-nomic-embed-text}
+      AI_DEEPSEEK_URL: ${AI_DEEPSEEK_URL:-https://api.deepseek.com}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      AI_DEEPSEEK_CHAT_MODEL: ${AI_DEEPSEEK_CHAT_MODEL:-deepseek-chat}
+      # embedding 提供方：ollama（默认）/ openai（云端，需 AI_OPENAI_API_KEY）
+      AI_EMBED_PROVIDER: ${AI_EMBED_PROVIDER:-ollama}
+      AI_OPENAI_URL: ${AI_OPENAI_URL:-https://api.openai.com}
+      AI_OPENAI_API_KEY: ${AI_OPENAI_API_KEY:-}
+      AI_OPENAI_EMB_MODEL: ${AI_OPENAI_EMB_MODEL:-text-embedding-3-small}
+      AI_REDIS_INDEX: ${AI_REDIS_INDEX:-weiyou_ai_vec}
+      AI_REDIS_PREFIX: ${AI_REDIS_PREFIX:-weiyou:ai:vec:}
+    extra_hosts:
+      # Linux 上让容器能解析宿主机（Docker Desktop 已内置，Linux 需此行）
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      # 健康检查必须用无外部依赖的公开接口（勿用 /ai/* —— AI 提供方不可用时会把健康的应用误判为 unhealthy）
+      test: ["CMD-SHELL", "curl -sf http://localhost:28020/api/c/index/recommend >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ---------- 前端（Nginx 静态托管 + 反代后端 API） ----------
+  frontend:
+    image: nginx:1.27-alpine
+    container_name: weiyou-frontend
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    volumes:
+      # 把前端构建产物 dist 的内容放到 backend/deploy/frontend-dist 目录（本机 vite build 后复制/ scp 进来）
+      - ./deploy/frontend-dist:/usr/share/nginx/html:ro
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  mysql-data:
+  redis-stack-data:
+  es-data:
+  rabbitmq-data:

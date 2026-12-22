@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.weiyou.mall.module.goods.mapper.CarouselMapper">
+    <!-- 注意：id 不能叫 selectList，会与 BaseMapper 内置 selectList 冲突；接口侧已改名为 selectAll -->
+    <select id="selectAll" resultType="Carousel">
+        select carousel_id, carousel_url, redirect_url, carousel_rank, is_deleted, create_time
+        from weiyou_carousel
+        where is_deleted = 0
+        order by carousel_rank asc
+    </select>
+
+    <update id="updateRank">
+        update weiyou_carousel set carousel_rank = #{carouselRank} where carousel_id = #{carouselId}
+    </update>
+
+    <!-- deleteById 由 BaseMapper 提供，配合 @TableLogic 自动软删（is_deleted=1），无需自定义 -->
+</mapper>
